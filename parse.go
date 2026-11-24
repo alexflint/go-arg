@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"unicode/utf8"
 
 	scalar "github.com/alexflint/go-scalar"
 )
@@ -55,6 +56,7 @@ type spec struct {
 	help          string              // the help text for this option
 	hidden        bool                // if true, this option will be hidden from help text
 	env           string              // the name of the environment variable for this option, or empty for none
+	compact       bool                // allows compact short flag syntax like -c10
 	defaultValue  reflect.Value       // default value for this option
 	defaultString string              // default value for this option, in string form to be displayed in help text
 	placeholder   string              // placeholder string in help
@@ -390,7 +392,7 @@ func cmdFromStruct(name string, dest path, t reflect.Type, envPrefix string, def
 			case strings.HasPrefix(key, "--"):
 				spec.long = key[2:]
 			case strings.HasPrefix(key, "-"):
-				if len(key) > 2 {
+				if utf8.RuneCountInString(key) > 2 {
 					errs = append(errs, fmt.Sprintf("%s.%s: short arguments must be one character only",
 						t.Name(), field.Name))
 					return false
@@ -406,6 +408,8 @@ func cmdFromStruct(name string, dest path, t reflect.Type, envPrefix string, def
 				}
 			case key == "separate":
 				spec.separate = true
+			case key == "compact":
+				spec.compact = true
 			case key == "help": // deprecated
 				spec.help = value
 			case key == "hidden":
@@ -476,6 +480,17 @@ func cmdFromStruct(name string, dest path, t reflect.Type, envPrefix string, def
 			errs = append(errs, fmt.Sprintf("%s.%s: %s fields are not supported",
 				t.Name(), field.Name, field.Type.String()))
 			return false
+		}
+
+		if spec.compact {
+			if spec.short == "" {
+				errs = append(errs, fmt.Sprintf("%s.%s: 'compact' can only be used on options that have a short name", t.Name(), field.Name))
+				return false
+			}
+			if spec.cardinality == zero {
+				errs = append(errs, fmt.Sprintf("%s.%s: 'compact' cannot be used on boolean flags", t.Name(), field.Name))
+				return false
+			}
 		}
 
 		// record the existence of a slice or map that will consume all remaining
@@ -731,7 +746,27 @@ func (p *Parser) process(args []string) error {
 
 		// lookup the spec for this option (note that the "specs" slice changes as
 		// we expand subcommands so it is better not to use a map)
-		spec := findOption(specs, opt)
+		var spec *spec
+		if opt != "" {
+			spec = findOption(specs, opt)
+		}
+
+		// if no exact match was found, check for compact short flag syntax, e.g. -c10 or -汉10
+		if spec == nil && strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--") && !strings.Contains(arg, "=") {
+			r, size := utf8.DecodeRuneInString(arg[1:])
+			if r != utf8.RuneError && size > 0 && len(arg) > 1+size {
+				shortChar := string(r)
+				for _, s := range specs {
+					if s.short == shortChar && s.compact {
+						spec = s
+						opt = shortChar
+						value = arg[1+size:]
+						break
+					}
+				}
+			}
+		}
+
 		if spec == nil || opt == "" {
 			return fmt.Errorf("unknown argument %s", arg)
 		}
