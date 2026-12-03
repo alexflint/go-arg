@@ -242,14 +242,18 @@ func NewParser(config Config, dests ...interface{}) (*Parser, error) {
 		p.roots = append(p.roots, reflect.ValueOf(dest))
 	}
 
-	// process each of the destination values
+	// All destinations contribute fields to the same top-level command.
+	var lastPositionalCollection string
 	for i, dest := range dests {
 		t := reflect.TypeOf(dest)
 		if t.Kind() != reflect.Ptr {
 			panic(fmt.Sprintf("%s is not a pointer (did you forget an ampersand?)", t))
 		}
 
-		cmd, err := cmdFromStruct(name, path{root: i}, t, config.EnvPrefix, config.DefaultEnvName, config.AllHaveEnv)
+		cmd, err := cmdFromStruct(
+			name, path{root: i}, t, config.EnvPrefix, config.DefaultEnvName, config.AllHaveEnv,
+			&lastPositionalCollection,
+		)
 		if err != nil {
 			return nil, err
 		}
@@ -310,7 +314,11 @@ func upperCaseFromFieldName(field reflect.StructField) string {
 	return strings.ToUpper(field.Name)
 }
 
-func cmdFromStruct(name string, dest path, t reflect.Type, envPrefix string, defaultEnvName func(reflect.StructField) string, allHaveEnv bool) (*command, error) {
+func cmdFromStruct(
+	name string, dest path, t reflect.Type,
+	envPrefix string, defaultEnvName func(reflect.StructField) string, allHaveEnv bool,
+	lastPositionalCollection *string,
+) (*command, error) {
 	if defaultEnvName == nil {
 		defaultEnvName = upperCaseFromFieldName
 	}
@@ -333,7 +341,6 @@ func cmdFromStruct(name string, dest path, t reflect.Type, envPrefix string, def
 	}
 
 	var errs []string
-	var multiPositional string
 	walkFields(t, func(field reflect.StructField, t reflect.Type) bool {
 		// check for the ignore switch in the tag
 		tag := field.Tag.Get("arg")
@@ -400,9 +407,9 @@ func cmdFromStruct(name string, dest path, t reflect.Type, envPrefix string, def
 				spec.required = true
 			case key == "positional":
 				spec.positional = true
-				if multiPositional != "" {
+				if *lastPositionalCollection != "" {
 					errs = append(errs, fmt.Sprintf("%s.%s: cannot have more positionals after %s, which is a positional slice or map",
-						t.Name(), field.Name, multiPositional))
+						t.Name(), field.Name, *lastPositionalCollection))
 				}
 			case key == "separate":
 				spec.separate = true
@@ -429,8 +436,12 @@ func cmdFromStruct(name string, dest path, t reflect.Type, envPrefix string, def
 					cmdnames[i] = strings.TrimSpace(cmdnames[i])
 				}
 
-				// parse the subcommand recursively
-				subcmd, err := cmdFromStruct(cmdnames[0], subdest, field.Type, envPrefix, defaultEnvName, allHaveEnv)
+				// A subcommand has its own positional arguments.
+				var subcommandPositionalCollection string
+				subcmd, err := cmdFromStruct(
+					cmdnames[0], subdest, field.Type, envPrefix, defaultEnvName, allHaveEnv,
+					&subcommandPositionalCollection,
+				)
 				if err != nil {
 					errs = append(errs, err.Error())
 					return false
@@ -482,7 +493,7 @@ func cmdFromStruct(name string, dest path, t reflect.Type, envPrefix string, def
 		// positional arguments so that we can throw an error if further positionals
 		// are found later
 		if spec.cardinality == multiple && spec.positional {
-			multiPositional = t.Name() + "." + field.Name
+			*lastPositionalCollection = t.Name() + "." + field.Name
 		}
 
 		defaultString, hasDefault := field.Tag.Lookup("default")

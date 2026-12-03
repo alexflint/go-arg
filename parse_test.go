@@ -553,6 +553,49 @@ func TestMultiplePositionals(t *testing.T) {
 	assert.Equal(t, []string{"a", "b", "c"}, args.Multiple)
 }
 
+func TestPositionalsAcrossDestinations(t *testing.T) {
+	type inputFiles struct {
+		Files []string `arg:"positional"`
+	}
+	type inputValues struct {
+		Values map[string]string `arg:"positional"`
+	}
+	type outputFiles struct {
+		Files []string `arg:"positional"`
+	}
+	type outputPath struct {
+		Path string `arg:"positional"`
+	}
+
+	t.Run("a second slice would be unreachable", func(t *testing.T) {
+		_, err := NewParser(Config{}, &inputFiles{}, &outputFiles{})
+		require.EqualError(t, err, "outputFiles.Files: cannot have more positionals after inputFiles.Files, which is a positional slice or map")
+	})
+	t.Run("a scalar after a positional map would be unreachable", func(t *testing.T) {
+		_, err := NewParser(Config{}, &inputValues{}, &outputPath{})
+		require.EqualError(t, err, "outputPath.Path: cannot have more positionals after inputValues.Values, which is a positional slice or map")
+	})
+	t.Run("a scalar can precede a trailing slice across destinations", func(t *testing.T) {
+		var output outputPath
+		var input inputFiles
+		parser, err := NewParser(Config{}, &output, &input)
+		require.NoError(t, err)
+		require.NoError(t, parser.Parse([]string{"out.txt", "in1.txt", "in2.txt"}))
+		assert.Equal(t, "out.txt", output.Path)
+		assert.Equal(t, []string{"in1.txt", "in2.txt"}, input.Files)
+	})
+	t.Run("sibling subcommands have independent positional arguments", func(t *testing.T) {
+		var commands struct {
+			Input  *inputFiles  `arg:"subcommand"`
+			Output *outputFiles `arg:"subcommand"`
+		}
+		parser, err := NewParser(Config{}, &commands)
+		require.NoError(t, err)
+		require.NoError(t, parser.Parse([]string{"output", "out1.txt", "out2.txt"}))
+		assert.Equal(t, []string{"out1.txt", "out2.txt"}, commands.Output.Files)
+	})
+}
+
 func TestMultipleWithEq(t *testing.T) {
 	var args struct {
 		Foo []int
