@@ -86,6 +86,95 @@ func TestBool(t *testing.T) {
 	assert.Nil(t, args.D)
 }
 
+type explicitEmptyScalarArgs struct {
+	Source  *string `arg:"--source,-s"`
+	Input   string  `arg:"positional"`
+	Verbose bool
+}
+
+func TestExplicitEmptyScalarLong(t *testing.T) {
+	var args explicitEmptyScalarArgs
+	require.NoError(t, parse("--source=", &args))
+	require.NotNil(t, args.Source)
+	assert.Empty(t, *args.Source)
+	assert.Equal(t, "", args.Input)
+	assert.False(t, args.Verbose)
+}
+
+func TestExplicitEmptyScalarLongBeforePositional(t *testing.T) {
+	var args explicitEmptyScalarArgs
+	require.NoError(t, parse("--source= input.txt", &args))
+	require.NotNil(t, args.Source)
+	assert.Empty(t, *args.Source)
+	assert.Equal(t, "input.txt", args.Input)
+	assert.False(t, args.Verbose)
+}
+
+func TestExplicitEmptyScalarLongBeforeFlag(t *testing.T) {
+	var args explicitEmptyScalarArgs
+	require.NoError(t, parse("--source= --verbose", &args))
+	require.NotNil(t, args.Source)
+	assert.Empty(t, *args.Source)
+	assert.Equal(t, "", args.Input)
+	assert.True(t, args.Verbose)
+}
+
+func TestExplicitEmptyScalarShort(t *testing.T) {
+	var args explicitEmptyScalarArgs
+	require.NoError(t, parse("-s=", &args))
+	require.NotNil(t, args.Source)
+	assert.Empty(t, *args.Source)
+	assert.Equal(t, "", args.Input)
+	assert.False(t, args.Verbose)
+}
+
+func TestExplicitEmptyScalarShortBeforePositional(t *testing.T) {
+	var args explicitEmptyScalarArgs
+	require.NoError(t, parse("-s= input.txt", &args))
+	require.NotNil(t, args.Source)
+	assert.Empty(t, *args.Source)
+	assert.Equal(t, "input.txt", args.Input)
+	assert.False(t, args.Verbose)
+}
+
+func TestExplicitEmptyScalarShortBeforeFlag(t *testing.T) {
+	var args explicitEmptyScalarArgs
+	require.NoError(t, parse("-s= --verbose", &args))
+	require.NotNil(t, args.Source)
+	assert.Empty(t, *args.Source)
+	assert.Equal(t, "", args.Input)
+	assert.True(t, args.Verbose)
+}
+
+func TestExplicitEmptyBoolIsNotImplicitTrue(t *testing.T) {
+	var args struct {
+		Verbose bool
+	}
+	err := parse("--verbose=", &args)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "error processing --verbose=")
+	assert.False(t, args.Verbose)
+}
+
+func TestExplicitEmptyStringOverridesDefault(t *testing.T) {
+	var args struct {
+		Source string `default:"default.txt"`
+	}
+	require.NoError(t, parse("--source=", &args))
+	assert.Empty(t, args.Source)
+}
+
+func TestExplicitEmptyNumberDoesNotConsumeNextValue(t *testing.T) {
+	var args struct {
+		Number int
+		Input  string `arg:"positional"`
+	}
+	err := parse("--number= 42", &args)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "error processing --number=")
+	assert.Zero(t, args.Number)
+}
+
 func TestInt(t *testing.T) {
 	var args struct {
 		Foo int

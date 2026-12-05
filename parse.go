@@ -723,8 +723,10 @@ func (p *Parser) process(args []string) error {
 
 		// check for an equals sign, as in "--foo=bar"
 		var value string
+		var hasEquals bool
 		opt := strings.TrimLeft(arg, "-")
 		if pos := strings.Index(opt, "="); pos != -1 {
+			hasEquals = true
 			value = opt[pos+1:]
 			opt = opt[:pos]
 		}
@@ -758,22 +760,17 @@ func (p *Parser) process(args []string) error {
 			continue
 		}
 
-		// if it's a flag and it has no value then set the value to true
-		// use boolean because this takes account of TextUnmarshaler
-		if spec.cardinality == zero && value == "" {
-			value = "true"
-		}
-
-		// if we have something like "--foo" then the value is the next argument
-		if value == "" {
-			if i+1 == len(args) {
-				return fmt.Errorf("missing value for %s", arg)
+		if !hasEquals {
+			if spec.cardinality == zero {
+				// Parse the default through scalar.ParseValue to honor TextUnmarshaler.
+				value = "true"
+			} else {
+				if i+1 == len(args) || !isValue(args[i+1], spec.field.Type, specs) {
+					return fmt.Errorf("missing value for %s", arg)
+				}
+				value = args[i+1]
+				i++
 			}
-			if !isValue(args[i+1], spec.field.Type, specs) {
-				return fmt.Errorf("missing value for %s", arg)
-			}
-			value = args[i+1]
-			i++
 		}
 
 		err := scalar.ParseValue(p.val(spec.dest), value)
