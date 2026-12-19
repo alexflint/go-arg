@@ -997,6 +997,30 @@ func TestEnvironmentVariableMap(t *testing.T) {
 	assert.Equal(t, "ninetynine", args.Foo[99])
 }
 
+func TestNegativeNumericMapKeyArgument(t *testing.T) {
+	var args struct {
+		Values map[int]string
+	}
+
+	p, err := NewParser(Config{}, &args)
+	require.NoError(t, err)
+	err = p.Parse([]string{"--values", "-1=negative"})
+	require.NoError(t, err)
+	assert.Equal(t, map[int]string{-1: "negative"}, args.Values)
+}
+
+func TestNegativeNumericMapKeyPositional(t *testing.T) {
+	var args struct {
+		Values map[int]string `arg:"positional"`
+	}
+
+	p, err := NewParser(Config{}, &args)
+	require.NoError(t, err)
+	err = p.Parse([]string{"-1=negative"})
+	require.NoError(t, err)
+	assert.Equal(t, map[int]string{-1: "negative"}, args.Values)
+}
+
 func TestEnvironmentVariableMapPointer(t *testing.T) {
 	var args struct {
 		Values *map[string]int `arg:"env:GO_ARG_MAP_POINTER"`

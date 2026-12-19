@@ -671,7 +671,7 @@ func (p *Parser) process(args []string) error {
 			continue
 		}
 
-		if !isFlag(arg) || allpositional {
+		if !isFlag(arg) || allpositional || isPositionalMapValue(arg, specs) {
 			// each subcommand can have either subcommands or positionals, but not both
 			if len(curCmd.subcommands) == 0 {
 				positionals = append(positionals, arg)
@@ -847,6 +847,26 @@ func isFlag(s string) bool {
 	return strings.HasPrefix(s, "-") && strings.TrimLeft(s, "-") != ""
 }
 
+// isPositionalMapValue returns true if a token is a negative numeric map entry
+// that can be consumed by an active positional map.
+func isPositionalMapValue(s string, specs []*spec) bool {
+	if !isFlag(s) {
+		return false
+	}
+	for _, spec := range specs {
+		if spec.positional && spec.cardinality == multiple {
+			t := spec.field.Type
+			if t.Kind() == reflect.Ptr {
+				t = t.Elem()
+			}
+			if t.Kind() == reflect.Map && isValue(s, spec.field.Type, specs) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // isValue returns true if a token should be consumed as a value for a flag of type t. This
 // is almost always the inverse of isFlag. The one exception is for negative numbers, in which
 // case we check the list of active options and return true if its not present there.
@@ -854,6 +874,13 @@ func isValue(s string, t reflect.Type, specs []*spec) bool {
 	switch t.Kind() {
 	case reflect.Ptr, reflect.Slice:
 		return isValue(s, t.Elem(), specs)
+	case reflect.Map:
+		// A map entry can start with a negative numeric key, such as -1=value.
+		// Inspect the key before deciding whether the whole entry is a flag.
+		pos := strings.IndexByte(s, '=')
+		if pos > 0 {
+			return isValue(s[:pos], t.Key(), specs)
+		}
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Float32, reflect.Float64, reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 		v := reflect.New(t)
 		err := scalar.ParseValue(v, s)
