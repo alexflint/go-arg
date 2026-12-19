@@ -671,7 +671,7 @@ func (p *Parser) process(args []string) error {
 			continue
 		}
 
-		if !isFlag(arg) || allpositional {
+		if !isFlag(arg) || allpositional || isPositionalMapValue(arg, specs) {
 			// each subcommand can have either subcommands or positionals, but not both
 			if len(curCmd.subcommands) == 0 {
 				positionals = append(positionals, arg)
@@ -845,6 +845,26 @@ func (p *Parser) process(args []string) error {
 // isFlag returns true if a token is a flag such as "-v" or "--user" but not "-" or "--"
 func isFlag(s string) bool {
 	return strings.HasPrefix(s, "-") && strings.TrimLeft(s, "-") != ""
+}
+
+// isPositionalMapValue returns true if a token is a negative numeric map entry
+// that can be consumed by an active positional map.
+func isPositionalMapValue(s string, specs []*spec) bool {
+	if !isFlag(s) {
+		return false
+	}
+	for _, spec := range specs {
+		if spec.positional && spec.cardinality == multiple {
+			t := spec.field.Type
+			if t.Kind() == reflect.Ptr {
+				t = t.Elem()
+			}
+			if t.Kind() == reflect.Map && isValue(s, spec.field.Type, specs) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // isValue returns true if a token should be consumed as a value for a flag of type t. This
