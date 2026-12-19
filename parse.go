@@ -742,6 +742,9 @@ func (p *Parser) process(args []string) error {
 			var values []string
 			if value == "" {
 				for i+1 < len(args) && isValue(args[i+1], spec.field.Type, specs) && args[i+1] != "--" {
+					if len(curCmd.subcommands) > 0 && findSubcommand(curCmd.subcommands, args[i+1]) != nil {
+						break
+					}
 					values = append(values, args[i+1])
 					i++
 					if spec.separate {
