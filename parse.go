@@ -854,6 +854,13 @@ func isValue(s string, t reflect.Type, specs []*spec) bool {
 	switch t.Kind() {
 	case reflect.Ptr, reflect.Slice:
 		return isValue(s, t.Elem(), specs)
+	case reflect.Map:
+		// A map entry can start with a negative numeric key, such as -1=value.
+		// Inspect the key before deciding whether the whole entry is a flag.
+		pos := strings.IndexByte(s, '=')
+		if pos > 0 {
+			return isValue(s[:pos], t.Key(), specs)
+		}
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Float32, reflect.Float64, reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 		v := reflect.New(t)
 		err := scalar.ParseValue(v, s)
