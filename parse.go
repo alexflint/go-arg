@@ -239,15 +239,22 @@ func NewParser(config Config, dests ...interface{}) (*Parser, error) {
 
 	// make a list of roots
 	for _, dest := range dests {
-		p.roots = append(p.roots, reflect.ValueOf(dest))
+		v := reflect.ValueOf(dest)
+		if !v.IsValid() {
+			return nil, errors.New("destination is nil")
+		}
+		if v.Kind() != reflect.Ptr {
+			panic(fmt.Sprintf("%s is not a pointer (did you forget an ampersand?)", v.Type()))
+		}
+		if v.IsNil() {
+			return nil, errors.New("destination is a nil pointer")
+		}
+		p.roots = append(p.roots, v)
 	}
 
 	// process each of the destination values
 	for i, dest := range dests {
 		t := reflect.TypeOf(dest)
-		if t.Kind() != reflect.Ptr {
-			panic(fmt.Sprintf("%s is not a pointer (did you forget an ampersand?)", t))
-		}
 
 		cmd, err := cmdFromStruct(name, path{root: i}, t, config.EnvPrefix, config.DefaultEnvName, config.AllHaveEnv)
 		if err != nil {

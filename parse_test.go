@@ -71,6 +71,20 @@ func TestString(t *testing.T) {
 	assert.Equal(t, "baz", *args.Ptr)
 }
 
+func TestNewParserRejectsNilDestination(t *testing.T) {
+	var args *struct {
+		Foo string
+	}
+
+	_, err := NewParser(Config{}, args)
+	require.EqualError(t, err, "destination is a nil pointer")
+}
+
+func TestNewParserRejectsUntypedNilDestination(t *testing.T) {
+	_, err := NewParser(Config{}, nil)
+	require.EqualError(t, err, "destination is nil")
+}
+
 func TestBool(t *testing.T) {
 	var args struct {
 		A bool
