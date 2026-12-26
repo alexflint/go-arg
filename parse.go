@@ -723,7 +723,12 @@ func (p *Parser) process(args []string) error {
 
 		// check for an equals sign, as in "--foo=bar"
 		var value string
-		opt := strings.TrimLeft(arg, "-")
+		var opt string
+		if strings.HasPrefix(arg, "--") {
+			opt = arg[2:]
+		} else if strings.HasPrefix(arg, "-") {
+			opt = arg[1:]
+		}
 		if pos := strings.Index(opt, "="); pos != -1 {
 			value = opt[pos+1:]
 			opt = opt[:pos]
