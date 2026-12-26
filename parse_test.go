@@ -71,17 +71,31 @@ func TestString(t *testing.T) {
 	assert.Equal(t, "baz", *args.Ptr)
 }
 
-func TestRejectsExtraOptionHyphens(t *testing.T) {
-	for _, arg := range []string{"---foo", "----foo", "---foo=x"} {
-		t.Run(arg, func(t *testing.T) {
-			var args struct {
-				Foo string
-			}
-			p, err := NewParser(Config{}, &args)
-			require.NoError(t, err)
-			require.Error(t, p.Parse([]string{arg, "x"}))
-		})
+func TestRejectsTripleHyphenOption(t *testing.T) {
+	var args struct {
+		Foo string
 	}
+	p, err := NewParser(Config{}, &args)
+	require.NoError(t, err)
+	require.Error(t, p.Parse([]string{"---foo", "x"}))
+}
+
+func TestRejectsQuadrupleHyphenOption(t *testing.T) {
+	var args struct {
+		Foo string
+	}
+	p, err := NewParser(Config{}, &args)
+	require.NoError(t, err)
+	require.Error(t, p.Parse([]string{"----foo", "x"}))
+}
+
+func TestRejectsTripleHyphenOptionWithEquals(t *testing.T) {
+	var args struct {
+		Foo string
+	}
+	p, err := NewParser(Config{}, &args)
+	require.NoError(t, err)
+	require.Error(t, p.Parse([]string{"---foo=x"}))
 }
 
 func TestBool(t *testing.T) {

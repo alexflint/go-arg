@@ -726,7 +726,7 @@ func (p *Parser) process(args []string) error {
 		var opt string
 		if strings.HasPrefix(arg, "--") {
 			opt = arg[2:]
-		} else {
+		} else if strings.HasPrefix(arg, "-") {
 			opt = arg[1:]
 		}
 		if pos := strings.Index(opt, "="); pos != -1 {
