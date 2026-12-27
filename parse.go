@@ -671,7 +671,7 @@ func (p *Parser) process(args []string) error {
 			continue
 		}
 
-		if !isFlag(arg) || allpositional || isNegativePositionalValue(arg, specs, len(positionals)) {
+		if !isFlag(arg) || allpositional {
 			// each subcommand can have either subcommands or positionals, but not both
 			if len(curCmd.subcommands) == 0 {
 				positionals = append(positionals, arg)
@@ -733,6 +733,10 @@ func (p *Parser) process(args []string) error {
 		// we expand subcommands so it is better not to use a map)
 		spec := findOption(specs, opt)
 		if spec == nil || opt == "" {
+			if isNegativePositionalValue(arg, specs, len(positionals)) {
+				positionals = append(positionals, arg)
+				continue
+			}
 			return fmt.Errorf("unknown argument %s", arg)
 		}
 		wasPresent[spec] = true
@@ -851,10 +855,6 @@ func isFlag(s string) bool {
 // consumed by the next numeric positional argument. Numeric flags still take
 // precedence, as they do for option values.
 func isNegativePositionalValue(s string, specs []*spec, consumed int) bool {
-	if !isFlag(s) {
-		return false
-	}
-
 	for _, spec := range specs {
 		if !spec.positional {
 			continue

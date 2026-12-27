@@ -237,6 +237,34 @@ func TestNegativePositionalNumericFlagTakesPrecedence(t *testing.T) {
 	assert.True(t, args.Flag)
 }
 
+type tokenLength int
+
+func (n *tokenLength) UnmarshalText(b []byte) error {
+	*n = tokenLength(len(b))
+	return nil
+}
+
+func TestNegativePositionalHelpTakesPrecedence(t *testing.T) {
+	var args struct {
+		Value tokenLength `arg:"positional"`
+	}
+
+	err := parse("--help", &args)
+	assert.Equal(t, ErrHelp, err)
+}
+
+func TestNegativePositionalLongFlagTakesPrecedence(t *testing.T) {
+	var args struct {
+		Value   tokenLength `arg:"positional"`
+		Verbose bool        `arg:"-v,--verbose"`
+	}
+
+	err := parse("--verbose=true", &args)
+	require.NoError(t, err)
+	assert.True(t, args.Verbose)
+	assert.Zero(t, args.Value)
+}
+
 func TestNegativeIntAndFloatAndTricks(t *testing.T) {
 	var args struct {
 		Foo int
