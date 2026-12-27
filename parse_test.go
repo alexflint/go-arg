@@ -236,6 +236,76 @@ func TestRepeatedNegativeIntsThenFloat(t *testing.T) {
 	require.Error(t, err, "unknown argument -0.1")
 }
 
+func TestNegativePositionalInt(t *testing.T) {
+	var args struct {
+		Value int `arg:"positional"`
+	}
+
+	err := parse("-42", &args)
+	require.NoError(t, err)
+	assert.Equal(t, -42, args.Value)
+}
+
+func TestNegativePositionalFloat(t *testing.T) {
+	var args struct {
+		Value float64 `arg:"positional"`
+	}
+
+	err := parse("-3.14", &args)
+	require.NoError(t, err)
+	assert.Equal(t, -3.14, args.Value)
+}
+
+func TestNegativePositionalSlice(t *testing.T) {
+	var args struct {
+		Values []int `arg:"positional"`
+	}
+
+	err := parse("-1 -2", &args)
+	require.NoError(t, err)
+	assert.Equal(t, []int{-1, -2}, args.Values)
+}
+
+func TestNegativePositionalNumericFlagTakesPrecedence(t *testing.T) {
+	var args struct {
+		Value int  `arg:"positional"`
+		Flag  bool `arg:"-6"`
+	}
+
+	err := parse("-6", &args)
+	require.NoError(t, err)
+	assert.Zero(t, args.Value)
+	assert.True(t, args.Flag)
+}
+
+type tokenLength int
+
+func (n *tokenLength) UnmarshalText(b []byte) error {
+	*n = tokenLength(len(b))
+	return nil
+}
+
+func TestNegativePositionalHelpTakesPrecedence(t *testing.T) {
+	var args struct {
+		Value tokenLength `arg:"positional"`
+	}
+
+	err := parse("--help", &args)
+	assert.Equal(t, ErrHelp, err)
+}
+
+func TestNegativePositionalLongFlagTakesPrecedence(t *testing.T) {
+	var args struct {
+		Value   tokenLength `arg:"positional"`
+		Verbose bool        `arg:"-v,--verbose"`
+	}
+
+	err := parse("--verbose=true", &args)
+	require.NoError(t, err)
+	assert.True(t, args.Verbose)
+	assert.Zero(t, args.Value)
+}
+
 func TestNegativeIntAndFloatAndTricks(t *testing.T) {
 	var args struct {
 		Foo int

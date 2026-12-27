@@ -745,6 +745,10 @@ func (p *Parser) process(args []string) error {
 		// we expand subcommands so it is better not to use a map)
 		spec := findOption(specs, opt)
 		if spec == nil || opt == "" {
+			if isNegativePositionalValue(arg, specs, len(positionals)) {
+				positionals = append(positionals, arg)
+				continue
+			}
 			return fmt.Errorf("unknown argument %s", arg)
 		}
 		wasPresent[spec] = true
@@ -857,6 +861,27 @@ func (p *Parser) process(args []string) error {
 // isFlag returns true if a token is a flag such as "-v" or "--user" but not "-" or "--"
 func isFlag(s string) bool {
 	return strings.HasPrefix(s, "-") && strings.TrimLeft(s, "-") != ""
+}
+
+// isNegativePositionalValue returns true when a flag-shaped token can be
+// consumed by the next numeric positional argument. Numeric flags still take
+// precedence, as they do for option values.
+func isNegativePositionalValue(s string, specs []*spec, consumed int) bool {
+	for _, spec := range specs {
+		if !spec.positional {
+			continue
+		}
+		if consumed > 0 {
+			if spec.cardinality == multiple {
+				return isValue(s, spec.field.Type, specs)
+			}
+			consumed--
+			continue
+		}
+		return isValue(s, spec.field.Type, specs)
+	}
+
+	return false
 }
 
 // isValue returns true if a token should be consumed as a value for a flag of type t. This
