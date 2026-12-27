@@ -742,8 +742,9 @@ func (p *Parser) process(args []string) error {
 		}
 
 		// lookup the spec for this option (note that the "specs" slice changes as
-		// we expand subcommands so it is better not to use a map)
-		spec := findOption(specs, opt)
+		// we expand subcommands so it is better not to use a map). Prefer an exact
+		// long or short form when both forms use the same name.
+		spec := findOptionForArg(specs, arg, opt)
 		if spec == nil || opt == "" {
 			return fmt.Errorf("unknown argument %s", arg)
 		}
@@ -907,6 +908,34 @@ func findOption(specs []*spec, name string) *spec {
 		}
 	}
 	return nil
+}
+
+// findOptionForArg finds an option from its normalized name while preserving
+// the distinction between a one-character short form and a long form when
+// both use the same name. If only one form is declared, the fallback keeps the
+// existing behavior that accepts either one or two leading hyphens.
+func findOptionForArg(specs []*spec, arg, name string) *spec {
+	if strings.HasPrefix(arg, "--") {
+		for _, spec := range specs {
+			if spec.positional {
+				continue
+			}
+			if spec.long == name {
+				return spec
+			}
+		}
+	} else if strings.HasPrefix(arg, "-") && len(name) == 1 {
+		for _, spec := range specs {
+			if spec.positional {
+				continue
+			}
+			if spec.short == name {
+				return spec
+			}
+		}
+	}
+
+	return findOption(specs, name)
 }
 
 // findSubcommand finds a subcommand using its name, or returns null if no subcommand is found
