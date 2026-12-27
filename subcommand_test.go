@@ -49,6 +49,62 @@ func TestMinimalSubcommand(t *testing.T) {
 	assert.Equal(t, []string{"list"}, p.SubcommandNames())
 }
 
+func TestMultipleOptionStopsBeforeSubcommand(t *testing.T) {
+	type subCmd struct {
+		Input string `arg:"positional"`
+	}
+	var args struct {
+		Items []string `arg:"--items"`
+		Sub   *subCmd  `arg:"subcommand:sub"`
+	}
+
+	p, err := NewParser(Config{}, &args)
+	require.NoError(t, err)
+	err = p.Parse([]string{"--items", "list1", "sub", "input"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"list1"}, args.Items)
+	require.NotNil(t, args.Sub)
+	assert.Equal(t, "input", args.Sub.Input)
+	assert.Equal(t, []string{"sub"}, p.SubcommandNames())
+}
+
+func TestSeparateMultipleOptionAllowsSubcommandNameValue(t *testing.T) {
+	type subCmd struct {
+		Input string `arg:"positional"`
+	}
+	var args struct {
+		Items []string `arg:"--items,separate"`
+		Sub   *subCmd  `arg:"subcommand:sub"`
+	}
+
+	p, err := NewParser(Config{}, &args)
+	require.NoError(t, err)
+	err = p.Parse([]string{"--items", "sub"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"sub"}, args.Items)
+	assert.Nil(t, args.Sub)
+	assert.Nil(t, p.SubcommandNames())
+}
+
+func TestSeparateMultipleOptionValueBeforeSubcommand(t *testing.T) {
+	type subCmd struct {
+		Input string `arg:"positional"`
+	}
+	var args struct {
+		Items []string `arg:"--items,separate"`
+		Sub   *subCmd  `arg:"subcommand:sub"`
+	}
+
+	p, err := NewParser(Config{}, &args)
+	require.NoError(t, err)
+	err = p.Parse([]string{"--items", "sub", "sub", "input"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"sub"}, args.Items)
+	require.NotNil(t, args.Sub)
+	assert.Equal(t, "input", args.Sub.Input)
+	assert.Equal(t, []string{"sub"}, p.SubcommandNames())
+}
+
 func TestSubcommandNamesBeforeParsing(t *testing.T) {
 	type listCmd struct{}
 	var args struct {
