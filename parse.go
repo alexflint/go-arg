@@ -671,7 +671,7 @@ func (p *Parser) process(args []string) error {
 			continue
 		}
 
-		if !isFlag(arg) || allpositional {
+		if !isFlag(arg) || allpositional || isNegativePositionalValue(arg, specs, len(positionals)) {
 			// each subcommand can have either subcommands or positionals, but not both
 			if len(curCmd.subcommands) == 0 {
 				positionals = append(positionals, arg)
@@ -845,6 +845,31 @@ func (p *Parser) process(args []string) error {
 // isFlag returns true if a token is a flag such as "-v" or "--user" but not "-" or "--"
 func isFlag(s string) bool {
 	return strings.HasPrefix(s, "-") && strings.TrimLeft(s, "-") != ""
+}
+
+// isNegativePositionalValue returns true when a flag-shaped token can be
+// consumed by the next numeric positional argument. Numeric flags still take
+// precedence, as they do for option values.
+func isNegativePositionalValue(s string, specs []*spec, consumed int) bool {
+	if !isFlag(s) {
+		return false
+	}
+
+	for _, spec := range specs {
+		if !spec.positional {
+			continue
+		}
+		if consumed > 0 {
+			if spec.cardinality == multiple {
+				return isValue(s, spec.field.Type, specs)
+			}
+			consumed--
+			continue
+		}
+		return isValue(s, spec.field.Type, specs)
+	}
+
+	return false
 }
 
 // isValue returns true if a token should be consumed as a value for a flag of type t. This
