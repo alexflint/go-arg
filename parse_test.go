@@ -1723,6 +1723,23 @@ func TestDefaultOptionValues(t *testing.T) {
 	}
 }
 
+func TestPointerDefaultNotMutatedByCaller(t *testing.T) {
+	var args struct {
+		N *int    `default:"42"`
+		S *string `default:"hi"`
+	}
+	p, err := NewParser(Config{}, &args)
+	require.NoError(t, err)
+	require.NoError(t, p.Parse(nil))
+	require.NotNil(t, args.N)
+	require.NotNil(t, args.S)
+	*args.N = 99
+	*args.S = "bye"
+	require.NoError(t, p.Parse(nil))
+	assert.Equal(t, 42, *args.N)
+	assert.Equal(t, "hi", *args.S)
+}
+
 func TestDefaultUnparseable(t *testing.T) {
 	var args struct {
 		A int `default:"x"`

@@ -57,6 +57,7 @@ type spec struct {
 	env           string              // the name of the environment variable for this option, or empty for none
 	defaultValue  reflect.Value       // default value for this option
 	defaultString string              // default value for this option, in string form to be displayed in help text
+	tagDefault    bool                // if true, the default came from a struct tag and can be re-parsed for each Parse
 	placeholder   string              // placeholder string in help
 }
 
@@ -510,6 +511,7 @@ func cmdFromStruct(name string, dest path, t reflect.Type, envPrefix string, def
 
 			// parse the default value
 			spec.defaultString = defaultString
+			spec.tagDefault = true
 			if field.Type.Kind() == reflect.Ptr {
 				// here we have a field of type *T and we create a new T, no need to dereference
 				// in order for the value to be settable
@@ -842,12 +844,27 @@ func (p *Parser) process(args []string) error {
 		}
 
 		if spec.defaultValue.IsValid() && !p.config.IgnoreDefault {
-			// One issue here is that if the user now modifies the value then
-			// the default value stored in the spec will be corrupted. There
-			// is no general way to "deep-copy" values in Go, and we still
-			// support the old-style method for specifying defaults as
-			// Go values assigned directly to the struct field, so we are stuck.
-			p.val(spec.dest).Set(spec.defaultValue)
+			if spec.tagDefault {
+				// Re-parse the tag default so that a pointer default is a
+				// fresh value on every Parse: handing out the stored
+				// pointer would let the caller mutate the default itself,
+				// so a later Parse would not restore it.
+				v := reflect.New(spec.field.Type).Elem()
+				if spec.field.Type.Kind() == reflect.Ptr {
+					v = reflect.New(spec.field.Type.Elem())
+				}
+				if err := scalar.ParseValue(v, spec.defaultString); err != nil {
+					return fmt.Errorf("%v: error processing default value: %v", spec.dest, err)
+				}
+				p.val(spec.dest).Set(v)
+			} else {
+				// One issue here is that if the user now modifies the value then
+				// the default value stored in the spec will be corrupted. There
+				// is no general way to "deep-copy" values in Go, and we still
+				// support the old-style method for specifying defaults as
+				// Go values assigned directly to the struct field, so we are stuck.
+				p.val(spec.dest).Set(spec.defaultValue)
+			}
 		}
 	}
 
