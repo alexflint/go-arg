@@ -350,6 +350,20 @@ func TestLongFlag(t *testing.T) {
 	assert.Equal(t, "xyz", args.Foo)
 }
 
+func TestDistinctShortAndLongOptions(t *testing.T) {
+	var args struct {
+		Short string `arg:"-x"`
+		Long  string `arg:"--x"`
+	}
+
+	p, err := NewParser(Config{}, &args)
+	require.NoError(t, err)
+	err = p.Parse([]string{"-x", "short", "--x", "long"})
+	require.NoError(t, err)
+	assert.Equal(t, "short", args.Short)
+	assert.Equal(t, "long", args.Long)
+}
+
 func TestSlice(t *testing.T) {
 	var args struct {
 		Strings []string
