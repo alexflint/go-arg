@@ -934,6 +934,49 @@ func TestEnvironmentVariableOverrideArgument(t *testing.T) {
 	assert.Equal(t, "zzz", args.Foo)
 }
 
+func TestCommandLineSkipsInvalidEnvironmentValue(t *testing.T) {
+	t.Setenv("GO_ARG_WORKERS", "invalid")
+	type options struct {
+		Workers int       `arg:"--count,env:GO_ARG_WORKERS"`
+		Run     *struct{} `arg:"subcommand"`
+	}
+	err := parse("run", &options{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "GO_ARG_WORKERS")
+
+	var args options
+	err = parse("run --count 4", &args)
+	require.NoError(t, err)
+	assert.Equal(t, 4, args.Workers)
+}
+
+func TestCommandLineSkipsEnvironmentForSeparateValues(t *testing.T) {
+	t.Setenv("GO_ARG_LABELS", "from-env")
+	var args struct {
+		Labels []string `arg:"-l,separate,env:GO_ARG_LABELS"`
+	}
+	err := parse("-l first -l second", &args)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"first", "second"}, args.Labels)
+}
+
+func TestPositionalOverridesEnvironmentInStrictSubcommand(t *testing.T) {
+	t.Setenv("GO_ARG_REGION", "east")
+	t.Setenv("GO_ARG_IDS", "invalid")
+	var args struct {
+		Region string `arg:"env:GO_ARG_REGION"`
+		Show   *struct {
+			IDs []int `arg:"positional,env:GO_ARG_IDS"`
+		} `arg:"subcommand"`
+	}
+	p, err := NewParser(Config{StrictSubcommands: true}, &args)
+	require.NoError(t, err)
+	require.NoError(t, p.Parse([]string{"show", "1", "2"}))
+	assert.Equal(t, "east", args.Region)
+	require.NotNil(t, args.Show)
+	assert.Equal(t, []int{1, 2}, args.Show.IDs)
+}
+
 func TestEnvironmentVariableError(t *testing.T) {
 	var args struct {
 		Foo int `arg:"env"`
