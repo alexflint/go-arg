@@ -364,6 +364,18 @@ func TestDistinctShortAndLongOptions(t *testing.T) {
 	assert.Equal(t, "long", args.Long)
 }
 
+func TestDistinctShortAndLongOptionsWithEquals(t *testing.T) {
+	var args struct {
+		Long  string `arg:"--x"`
+		Short string `arg:"-x"`
+	}
+
+	err := parse("--x=long -x=short", &args)
+	require.NoError(t, err)
+	assert.Equal(t, "long", args.Long)
+	assert.Equal(t, "short", args.Short)
+}
+
 func TestSlice(t *testing.T) {
 	var args struct {
 		Strings []string

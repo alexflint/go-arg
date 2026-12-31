@@ -722,18 +722,12 @@ func (p *Parser) process(args []string) error {
 		}
 
 		// check for an equals sign, as in "--foo=bar"
-		var value string
-		opt := strings.TrimLeft(arg, "-")
-		if pos := strings.Index(opt, "="); pos != -1 {
-			value = opt[pos+1:]
-			opt = opt[:pos]
-		}
+		opt, value, _ := strings.Cut(arg, "=")
 
 		// lookup the spec for this option (note that the "specs" slice changes as
-		// we expand subcommands so it is better not to use a map). Prefer an exact
-		// long or short form when both forms use the same name.
-		spec := findOptionForArg(specs, arg, opt)
-		if spec == nil || opt == "" {
+		// we expand subcommands so it is better not to use a map)
+		spec := findOption(specs, opt)
+		if spec == nil {
 			return fmt.Errorf("unknown argument %s", arg)
 		}
 		wasPresent[spec] = true
@@ -859,7 +853,7 @@ func isValue(s string, t reflect.Type, specs []*spec) bool {
 		v := reflect.New(t)
 		err := scalar.ParseValue(v, s)
 		// if value can be parsed and is not an explicit option declared elsewhere, then use it as a value
-		if err == nil && (!strings.HasPrefix(s, "-") || findOption(specs, strings.TrimPrefix(s, "-")) == nil) {
+		if err == nil && (!strings.HasPrefix(s, "-") || findOption(specs, s) == nil) {
 			return true
 		}
 	}
@@ -885,45 +879,28 @@ func (p *Parser) val(dest path) reflect.Value {
 	return v
 }
 
-// findOption finds an option from its name, or returns null if no spec is found
+// findOption prefers the form indicated by the leading hyphens in name.
+// If only one form is declared, accept either prefix for compatibility.
 func findOption(specs []*spec, name string) *spec {
+	long := strings.HasPrefix(name, "--")
+	name = strings.TrimLeft(name, "-")
+	if name == "" {
+		return nil
+	}
+
+	var fallback *spec
 	for _, spec := range specs {
 		if spec.positional {
 			continue
 		}
-		if spec.long == name || spec.short == name {
+		if (long && spec.long == name) || (!long && spec.short == name) {
 			return spec
 		}
-	}
-	return nil
-}
-
-// findOptionForArg finds an option from its normalized name while preserving
-// the distinction between a one-character short form and a long form when
-// both use the same name. If only one form is declared, the fallback keeps the
-// existing behavior that accepts either one or two leading hyphens.
-func findOptionForArg(specs []*spec, arg, name string) *spec {
-	if strings.HasPrefix(arg, "--") {
-		for _, spec := range specs {
-			if spec.positional {
-				continue
-			}
-			if spec.long == name {
-				return spec
-			}
-		}
-	} else if strings.HasPrefix(arg, "-") && len(name) == 1 {
-		for _, spec := range specs {
-			if spec.positional {
-				continue
-			}
-			if spec.short == name {
-				return spec
-			}
+		if fallback == nil && (spec.long == name || spec.short == name) {
+			fallback = spec
 		}
 	}
-
-	return findOption(specs, name)
+	return fallback
 }
 
 // findSubcommand finds a subcommand using its name, or returns null if no subcommand is found
