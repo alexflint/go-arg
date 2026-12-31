@@ -590,10 +590,16 @@ func (p *Parser) MustParse(args []string) {
 	}
 }
 
-// process environment vars for the given arguments
-func (p *Parser) captureEnvVars(specs []*spec, wasPresent map[*spec]bool) error {
-	for _, spec := range specs {
-		if spec.env == "" {
+// Apply environment fallbacks in command order, including parent options
+// that are no longer in scope when StrictSubcommands is set.
+func (p *Parser) captureEnvVars(cmd *command, wasPresent map[*spec]bool) error {
+	if cmd.parent != nil {
+		if err := p.captureEnvVars(cmd.parent, wasPresent); err != nil {
+			return err
+		}
+	}
+	for _, spec := range cmd.specs {
+		if spec.env == "" || wasPresent[spec] {
 			continue
 		}
 
@@ -649,14 +655,6 @@ func (p *Parser) process(args []string) error {
 	specs := make([]*spec, len(curCmd.specs))
 	copy(specs, curCmd.specs)
 
-	// deal with environment vars
-	if !p.config.IgnoreEnv {
-		err := p.captureEnvVars(specs, wasPresent)
-		if err != nil {
-			return err
-		}
-	}
-
 	// determine if the current command has a version option spec
 	var hasVersionOption bool
 	for _, spec := range curCmd.specs {
@@ -703,14 +701,6 @@ func (p *Parser) process(args []string) error {
 				copy(specs, subcmd.specs)
 			} else {
 				specs = append(specs, subcmd.specs...)
-			}
-
-			// capture environment vars for these new options
-			if !p.config.IgnoreEnv {
-				err := p.captureEnvVars(subcmd.specs, wasPresent)
-				if err != nil {
-					return err
-				}
 			}
 
 			curCmd = subcmd
@@ -819,6 +809,12 @@ func (p *Parser) process(args []string) error {
 	}
 	if len(positionals) > 0 {
 		return fmt.Errorf("too many positional arguments at '%s'", positionals[0])
+	}
+
+	if !p.config.IgnoreEnv {
+		if err := p.captureEnvVars(curCmd, wasPresent); err != nil {
+			return err
+		}
 	}
 
 	// fill in defaults and check that all the required args were provided
