@@ -2036,3 +2036,14 @@ func TestTerminatorIsNotAValue(t *testing.T) {
 	err := parse("--name -- abc", &args)
 	require.EqualError(t, err, "missing value for --name")
 }
+
+func TestAttachedTerminatorIsAValue(t *testing.T) {
+	var args struct {
+		Name string
+		Rest []string `arg:"positional"`
+	}
+	err := parse("--name=-- -- -x", &args)
+	require.NoError(t, err)
+	require.Equal(t, "--", args.Name)
+	require.Equal(t, []string{"-x"}, args.Rest)
+}
