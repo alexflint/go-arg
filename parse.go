@@ -778,7 +778,8 @@ func (p *Parser) process(args []string) error {
 
 		// if we have something like "--foo" then the value is the next argument
 		if value == "" {
-			if i+1 == len(args) {
+			// "--" ends the options, so it cannot be the value of one
+			if i+1 == len(args) || args[i+1] == "--" {
 				return fmt.Errorf("missing value for %s", arg)
 			}
 			if !isValue(args[i+1], spec.field.Type, specs) {
