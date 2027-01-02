@@ -645,9 +645,8 @@ func (p *Parser) process(args []string) error {
 	curCmd := p.cmd
 	p.subcommand = nil
 
-	// make a copy of the specs because we will add to this list each time we expand a subcommand
-	specs := make([]*spec, len(curCmd.specs))
-	copy(specs, curCmd.specs)
+	// Limit capacity so appending subcommand options cannot overwrite the command's specs.
+	specs := curCmd.specs[:len(curCmd.specs):len(curCmd.specs)]
 
 	// deal with environment vars
 	if !p.config.IgnoreEnv {
@@ -699,8 +698,7 @@ func (p *Parser) process(args []string) error {
 
 			// add the new options to the set of allowed options
 			if p.config.StrictSubcommands {
-				specs = make([]*spec, len(subcmd.specs))
-				copy(specs, subcmd.specs)
+				specs = subcmd.specs[:len(subcmd.specs):len(subcmd.specs)]
 			} else {
 				specs = append(specs, subcmd.specs...)
 			}

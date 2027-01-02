@@ -506,3 +506,69 @@ func TestSubcommandInvalidInternal(t *testing.T) {
 	sub := p.Subcommand()
 	assert.Nil(t, sub)
 }
+
+func TestParsePreservesCommandSpecs(t *testing.T) {
+	type listCmd struct {
+		Limit int
+	}
+	for _, strict := range []bool{false, true} {
+		var args struct {
+			Verbose bool     `arg:"-v"`
+			List    *listCmd `arg:"subcommand:list|ls"`
+		}
+		p, err := NewParser(Config{StrictSubcommands: strict}, &args)
+		require.NoError(t, err)
+
+		// Leave a spare slot that a non-strict append could overwrite.
+		specs := append(p.cmd.specs, nil)
+		p.cmd.specs = specs[:len(specs)-1]
+		require.NoError(t, p.Parse([]string{"-v", "ls", "--limit", "5"}))
+		assert.True(t, args.Verbose)
+		assert.Equal(t, 5, args.List.Limit)
+		assert.Nil(t, specs[len(specs)-1])
+		require.EqualError(t, p.Parse([]string{"--limit", "7"}), "unknown argument --limit")
+		require.NoError(t, p.Parse([]string{"list", "--limit", "9"}))
+		assert.Equal(t, 9, args.List.Limit)
+		assert.Nil(t, specs[len(specs)-1])
+	}
+}
+
+func BenchmarkParserParse(b *testing.B) {
+	type listCmd struct {
+		Limit   int
+		Offset  int
+		Filter  string
+		Sort    string
+		Reverse bool
+		All     bool `arg:"-a"`
+	}
+	for _, tc := range []struct {
+		name   string
+		strict bool
+		args   []string
+	}{
+		{"Root", false, []string{"--host", "localhost", "--port", "8080", "-v"}},
+		{"Subcommand", false, []string{"--config", "app.toml", "list", "--limit", "20", "-a"}},
+		{"StrictSubcommand", true, []string{"--config", "app.toml", "list", "--limit", "20", "-a"}},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			var args struct {
+				Host    string
+				Port    int
+				Profile string
+				Config  string
+				Verbose bool `arg:"-v"`
+				JSON    bool
+				List    *listCmd `arg:"subcommand"`
+			}
+			p, err := NewParser(Config{StrictSubcommands: tc.strict}, &args)
+			require.NoError(b, err)
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if err := p.Parse(tc.args); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
